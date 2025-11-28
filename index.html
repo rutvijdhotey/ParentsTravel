@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>India Trip 2026: Dynamic Flight Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .flight-option {
+            transition: all 0.2s;
+            transform: translateY(0);
+        }
+        .flight-option:hover {
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+            z-index: 10;
+        }
+        .loading-animation {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 1.5rem;
+            height: 1.5rem;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 min-h-screen">
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-8 py-6 bg-white rounded-xl shadow-xl">
+            <h1 class="text-4xl font-extrabold text-indigo-700">The Grand India Trip 🇮🇳</h1>
+            <p class="mt-2 text-xl text-gray-500">Flight Options & Budget Planning</p>
+            <div class="mt-4 text-sm font-medium text-blue-600 bg-blue-50 p-2 rounded-lg inline-block">
+                Fetching current price estimates using Gemini API with Search Grounding...
+            </div>
+        </header>
+
+        <!-- Dynamic Content Insertion Point -->
+        <div id="itinerary-container" class="space-y-12">
+            <div class="text-center p-12">
+                <div class="loading-animation mx-auto mb-4"></div>
+                <p class="text-lg text-gray-500">Loading flight options...</p>
+            </div>
+        </div>
+
+        <!-- Footer / Instructions -->
+        <footer class="mt-10 text-center text-gray-500 text-sm">
+            <p>Prices are dynamic estimates retrieved via the Gemini API's web search capability and are not final booking prices.</p>
+            <p class="mt-4">Designed with ❤️ for a smooth journey.</p>
+        </footer>
+    </div>
+
+    <script>
+        // Global Constants
+        const API_KEY = ""; // Placeholder - Canvas environment provides this
+        const MODEL = "gemini-2.5-flash-preview-09-2025";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`;
+        const container = document.getElementById('itinerary-container');
+
+        // --- Data Definitions ---
+        const segments = [
+            {
+                id: 'sfo-bom',
+                title: 'Segment 1: SFO ✈️ BOM',
+                subtitle: 'San Francisco (SFO) to Mumbai (BOM) — Saturday, February 7, 2026',
+                date: '2026-02-07',
+                route: 'SFO+to+BOM',
+                classes: [
+                    { name: 'Economy', key: 'economy', color: 'green', prompt: '3 round-trip economy flight prices from SFO to Mumbai for Feb 2026' },
+                    { name: 'Premium Economy', key: 'premium_economy', color: 'yellow', prompt: '3 round-trip premium economy flight prices from SFO to Mumbai for Feb 2026' },
+                    { name: 'Business Class', key: 'business', color: 'blue', prompt: '3 round-trip business class flight prices from SFO to Mumbai for Feb 2026' }
+                ]
+            },
+            {
+                id: 'del-dxb',
+                title: 'Segment 2: DEL ✈️ DXB',
+                subtitle: 'Delhi (DEL) to Dubai (DXB) — Sunday, February 15, 2026',
+                date: '2026-02-15',
+                route: 'DEL+to+DXB',
+                classes: [
+                    { name: 'Economy', key: 'economy', color: 'green', prompt: '3 round-trip economy flight prices from Delhi to Dubai for Feb 2026' },
+                    { name: 'Premium Economy', key: 'premium_economy', color: 'yellow', prompt: '3 round-trip premium economy flight prices from Delhi to Dubai for Feb 2026' },
+                    { name: 'Business Class', key: 'business', color: 'blue', prompt: '3 round-trip business class flight prices from Delhi to Dubai for Feb 2026' }
+                ]
+            },
+            {
+                id: 'dxb-sfo',
+                title: 'Segment 3: DXB ✈️ SFO',
+                subtitle: 'Dubai (DXB) to San Francisco (SFO) — Wednesday, February 18, 2026',
+                date: '2026-02-18',
+                route: 'DXB+to+SFO',
+                classes: [
+                    { name: 'Economy', key: 'economy', color: 'green', prompt: '3 round-trip economy flight prices from Dubai to SFO for Feb 2026' },
+                    { name: 'Premium Economy', key: 'premium_economy', color: 'yellow', prompt: '3 round-trip premium economy flight prices from Dubai to SFO for Feb 2026' },
+                    { name: 'Business Class', key: 'business', color: 'blue', prompt: '3 round-trip business class flight prices from Dubai to SFO for Feb 2026' }
+                ]
+            }
+        ];
+
+        // --- Utility Functions ---
+
+        const priceFormatter = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD',
+            minimumFractionDigits: 0
+        });
+        
+        // Converts the raw JSON string text from the API response into a JavaScript array.
+        function parsePriceResponse(text) {
+            try {
+                const parsed = JSON.parse(text);
+                // Ensure the parsed result is an array of numbers
+                if (Array.isArray(parsed) && parsed.every(p => typeof p === 'number')) {
+                    // Sort the prices for display consistency (lowest to highest)
+                    return parsed.sort((a, b) => a - b); 
+                }
+                console.error("API response structure invalid, expected array of numbers:", text);
+                return null;
+            } catch (e) {
+                console.error("Failed to parse JSON response:", e);
+                return null;
+            }
+        }
+
+        // --- Rendering Functions ---
+
+        function getLoadingHTML(classColor) {
+            return `
+                <div class="flex items-center space-x-2 text-gray-500">
+                    <div class="loading-animation"></div>
+                    <span>Loading prices...</span>
+                </div>
+            `;
+        }
+
+        /**
+         * Generates the HTML structure for flight options.
+         */
+        function generateFlightOptionsHTML(className, classKey, classColor, date, routeQuery, prices) {
+            let optionsHTML = '';
+
+            if (prices === null || prices.length === 0) {
+                 optionsHTML = `<p class="text-sm text-red-500 p-2">Could not retrieve prices. Please refresh.</p>`;
+            } else {
+                prices.forEach((price, index) => {
+                    const optionNumber = index + 1;
+                    // Google Flights link structure
+                    const url = `https://www.google.com/travel/flights/search?trip_type=ROUND_TRIP&hl=en&gl=US&date=${date}&curr=USD&q=${routeQuery}&travelClass=${classKey}`;
+                    const formattedPrice = priceFormatter.format(price);
+
+                    optionsHTML += `
+                        <a href="${url}" target="_blank" class="block flight-option p-3 rounded-lg border border-gray-200 hover:bg-${classColor}-50 bg-white shadow-sm">
+                            <div class="flex justify-between items-center">
+                                <span class="font-semibold text-gray-800">Option ${optionNumber}</span>
+                                <span class="text-2xl font-extrabold text-${classColor}-600">${formattedPrice}</span>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1">Check round-trip ticket details on Google Flights.</p>
+                        </a>
+                    `;
+                });
+            }
+
+            return `
+                <div class="p-4 border-2 border-${classColor}-200 rounded-xl bg-white/70">
+                    <h3 class="text-xl font-bold text-${classColor}-700 mb-4 border-b pb-2">${className}</h3>
+                    <div id="options-${classKey}-${routeQuery}" class="space-y-3">
+                        ${prices ? optionsHTML : getLoadingHTML()}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderInitialItinerary() {
+            container.innerHTML = segments.map(segment => `
+                <div id="segment-${segment.id}" class="bg-white p-6 rounded-xl shadow-2xl border-t-8 border-indigo-600">
+                    <h2 class="text-3xl font-bold text-gray-800 mb-4">${segment.title}</h2>
+                    <p class="text-lg text-gray-600 mb-6">${segment.subtitle}</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        ${segment.classes.map(cls => generateFlightOptionsHTML(cls.name, cls.key, cls.color, segment.date, segment.route, null)).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateClassOptions(segmentId, classKey, routeQuery, prices) {
+            const pricesContainer = document.querySelector(`#options-${classKey}-${routeQuery}`);
+            if (pricesContainer) {
+                // Generate HTML with fetched prices
+                const segment = segments.find(s => s.id === segmentId);
+                const cls = segment.classes.find(c => c.key === classKey);
+                
+                pricesContainer.outerHTML = generateFlightOptionsHTML(
+                    cls.name, cls.key, cls.color, segment.date, segment.route, prices
+                );
+            }
+        }
+
+
+        // --- API CALL LOGIC ---
+
+        /**
+         * Fetches flight price estimates using the Gemini API with Search Grounding.
+         */
+        async function fetchFlightPrices(prompt) {
+            const systemPrompt = "Act as a specialized travel analyst. Based on current flight search data, provide 3 distinct, illustrative round-trip price options for the requested route, date, and cabin class. Respond ONLY with a JSON array of three numbers representing the prices in USD. Do not include any text, markdown formatting, or symbols outside the JSON array.";
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                // Enable Google Search grounding
+                tools: [{ "google_search": {} }], 
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        description: "Three distinct round-trip price estimates for the specified flight, sorted lowest to highest.",
+                        items: { "type": "NUMBER" }
+                    }
+                }
+            };
+
+            let delay = 1000;
+            const maxRetries = 3;
+
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    
+                    if (jsonText) {
+                        return parsePriceResponse(jsonText);
+                    }
+                    throw new Error("API response content missing.");
+
+                } catch (error) {
+                    console.error(`Attempt ${attempt + 1} failed for prompt "${prompt}":`, error);
+                    if (attempt < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Exponential backoff
+                    } else {
+                        return null; // Return null after final failure
+                    }
+                }
+            }
+            return null;
+        }
+
+        async function loadAllFlightData() {
+            const fetchPromises = [];
+
+            segments.forEach(segment => {
+                segment.classes.forEach(cls => {
+                    const fetchTask = async () => {
+                        const prices = await fetchFlightPrices(cls.prompt);
+                        updateClassOptions(segment.id, cls.key, segment.route, prices);
+                    };
+                    fetchPromises.push(fetchTask());
+                });
+            });
+
+            // Wait for all fetches to complete and update the UI
+            await Promise.all(fetchPromises);
+            document.querySelector('.bg-blue-50').innerHTML = '✅ Prices loaded. Prices are estimates.';
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            renderInitialItinerary();
+            loadAllFlightData();
+        };
+
+    </script>
+</body>
+</html>
